@@ -404,6 +404,8 @@ export interface components {
             embedding_configured: boolean;
             embedding_model: string;
             scanner_configured: boolean;
+            /** @description Whether the agent service, which answers agent searches and indexes documents, responds. */
+            agent_reachable: boolean;
         };
     };
     responses: never;

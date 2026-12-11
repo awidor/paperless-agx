@@ -4,7 +4,7 @@ use axum::{
     Json, Router,
     body::Body,
     http::{Request, StatusCode, header},
-    routing::post,
+    routing::{get, post},
 };
 use chrono::Utc;
 use http_body_util::BodyExt;
@@ -1023,4 +1023,74 @@ fn one_page_pdf() -> Vec<u8> {
         .as_bytes(),
     );
     pdf
+}
+
+async fn error_of(app: &Router, request: Request<Body>) -> (StatusCode, String) {
+    let response = app.clone().oneshot(request).await.unwrap();
+    let status = response.status();
+    let body: serde_json::Value =
+        serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    (
+        status,
+        body["error"].as_str().unwrap_or_default().to_owned(),
+    )
+}
+
+async fn agent_reachable(app: &Router) -> serde_json::Value {
+    let response = app
+        .clone()
+        .oneshot(Request::get("/api/health").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let health: serde_json::Value =
+        serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    health["agent_reachable"].clone()
+}
+
+#[tokio::test]
+async fn unavailable_parts_say_what_is_missing() {
+    let temporary = tempfile::tempdir().unwrap();
+    // Nothing listens here: the listener is dropped as soon as it has picked a free port.
+    let closed = {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap()
+    };
+    let app = build_app(config(temporary.path(), closed)).await.unwrap();
+    let json = |path: &str, body: serde_json::Value| {
+        Request::post(path)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap()
+    };
+
+    let search = json(
+        "/api/search",
+        serde_json::json!({"query": "Beitrag", "page": 1, "page_size": 10}),
+    );
+    assert_eq!(
+        error_of(&app, search).await,
+        (
+            StatusCode::SERVICE_UNAVAILABLE,
+            "embedding model is not configured".to_owned()
+        )
+    );
+    let agent_search = json("/api/search/agent", serde_json::json!({"query": "Beitrag"}));
+    assert_eq!(
+        error_of(&app, agent_search).await,
+        (
+            StatusCode::SERVICE_UNAVAILABLE,
+            "the search agent service is not reachable".to_owned()
+        )
+    );
+    assert_eq!(agent_reachable(&app).await, false);
+
+    let answering = serve(Router::new().route(
+        "/health",
+        get(|| async { Json(serde_json::json!({"status": "ok"})) }),
+    ))
+    .await;
+    let app = build_app(config(temporary.path().join("other").as_path(), answering))
+        .await
+        .unwrap();
+    assert_eq!(agent_reachable(&app).await, true);
 }

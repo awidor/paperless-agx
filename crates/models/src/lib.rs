@@ -429,6 +429,8 @@ pub struct HealthResponse {
     pub embedding_configured: bool,
     pub embedding_model: String,
     pub scanner_configured: bool,
+    /// Whether the agent service, which answers agent searches and indexes documents, responds.
+    pub agent_reachable: bool,
 }
 
 #[cfg(test)]

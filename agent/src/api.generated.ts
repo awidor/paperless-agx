@@ -382,6 +382,11 @@ export interface components {
              * @enum {integer}
              */
             dpi: 150 | 200 | 300 | 600;
+            /**
+             * @description Scan both sides of each sheet in the feeder.
+             * @default false
+             */
+            duplex: boolean;
         };
         ScanProgress: {
             /** @description Pages scanned so far. */
@@ -399,6 +404,8 @@ export interface components {
             embedding_configured: boolean;
             embedding_model: string;
             scanner_configured: boolean;
+            /** @description Whether the agent service, which answers agent searches and indexes documents, responds. */
+            agent_reachable: boolean;
         };
     };
     responses: never;

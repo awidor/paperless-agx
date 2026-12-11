@@ -34,6 +34,7 @@ use crate::{AgentConfig, AppState};
 pub struct AgentProxy {
     client: reqwest::Client,
     endpoint: Url,
+    health_endpoint: Url,
 }
 
 impl AgentProxy {
@@ -44,7 +45,24 @@ impl AgentProxy {
                 .build()
                 .context("build search agent client")?,
             endpoint: config.url.join("search").context("search agent URL")?,
+            health_endpoint: config
+                .url
+                .join("health")
+                .context("search agent health URL")?,
         })
+    }
+
+    /// How long `/api/health` waits for the agent service before reporting it as unreachable.
+    const HEALTH_TIMEOUT: Duration = Duration::from_secs(2);
+
+    /// Whether the agent service answers its health check right now.
+    async fn is_reachable(&self) -> bool {
+        self.client
+            .get(self.health_endpoint.clone())
+            .timeout(Self::HEALTH_TIMEOUT)
+            .send()
+            .await
+            .is_ok_and(|response| response.status().is_success())
     }
 }
 
@@ -54,6 +72,7 @@ pub async fn health(State(state): State<AppState>) -> Json<HealthResponse> {
         embedding_configured: state.embeddings.is_some(),
         embedding_model: state.embedding_model.clone(),
         scanner_configured: state.scanner.is_some(),
+        agent_reachable: state.agent.is_reachable().await,
     })
 }
 
@@ -535,7 +554,7 @@ pub async fn agent_search(
         .await
         .map_err(|error| {
             AppError::service_unavailable(
-                anyhow::Error::from(error).context("reach the search agent"),
+                anyhow::Error::from(error).context("the search agent service is not reachable"),
             )
         })?;
     let status = response.status();
@@ -909,8 +928,12 @@ where
 
 impl IntoResponse for AppError {
     fn into_response(self) -> Response {
-        let message = if self.status.is_server_error() {
+        if self.status.is_server_error() {
             tracing::error!(error = %self.source, "request failed");
+        }
+        // A part that is switched off or not answering (embeddings, the agent, the scanner)
+        // says so, because the caller can act on it. Unexpected failures stay opaque.
+        let message = if self.status == StatusCode::INTERNAL_SERVER_ERROR {
             "internal server error".to_owned()
         } else {
             self.source.to_string()

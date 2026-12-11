@@ -60,6 +60,6 @@
     "ScanProgress": {"type": "object", "required": ["pages"], "properties": {"pages": {"type": "integer", "description": "Pages scanned so far."}}},
     "ScanResult": {"type": "object", "required": ["document", "pages"], "properties": {"document": {"$ref": "#/components/schemas/Document"}, "pages": {"type": "integer"}}},
     "ScanError": {"type": "object", "required": ["message"], "properties": {"message": {"type": "string"}}},
-    "HealthResponse": {"type": "object", "required": ["status", "embedding_configured", "embedding_model", "scanner_configured"], "properties": {"status": {"type": "string"}, "embedding_configured": {"type": "boolean"}, "embedding_model": {"type": "string"}, "scanner_configured": {"type": "boolean"}}}
+    "HealthResponse": {"type": "object", "required": ["status", "embedding_configured", "embedding_model", "scanner_configured", "agent_reachable"], "properties": {"status": {"type": "string"}, "embedding_configured": {"type": "boolean"}, "embedding_model": {"type": "string"}, "scanner_configured": {"type": "boolean"}, "agent_reachable": {"type": "boolean", "description": "Whether the agent service, which answers agent searches and indexes documents, responds."}}}
   }}
 }
